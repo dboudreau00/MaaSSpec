@@ -274,7 +274,8 @@ def make_server(
     ui_dir = Path(ui_dir).resolve()
     if not (ui_dir / "index.html").is_file():
         raise ValueError(
-            f"The UI is not built ({ui_dir}). Run: npm --prefix ui/app install && npm --prefix ui/app run build"
+            f"The UI is not built ({ui_dir}). From a MaaSSpec checkout run install.ps1 or install.sh "
+            "(a pip or pipx install has the command line only)."
         )
     server = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
     server.daemon_threads = True

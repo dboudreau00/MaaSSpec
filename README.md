@@ -13,6 +13,37 @@ own parser output), three public-feed adapters (MalwareBazaar, ThreatFox, UnpacM
 client, a local web UI, and the family-plugin contract run. The only family module is a synthetic marker
 used to prove that contract. It does not identify a real family.
 
+## Install
+
+Needs Python 3.12+. The web UI also needs Node 20+; without Node the installer still installs the command
+line tool.
+
+Windows (PowerShell):
+
+```powershell
+git clone https://github.com/dboudreau00/MaaSSpec.git
+cd MaaSSpec
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+Linux, macOS, or Git Bash:
+
+```bash
+git clone https://github.com/dboudreau00/MaaSSpec.git
+cd MaaSSpec
+./install.sh
+```
+
+The installer creates `.venv`, installs the package (`pydantic` is the only runtime dependency), builds the
+web UI, and checks the result. It changes nothing outside the folder: no PATH edit, no administrator
+rights. It is safe to run again. Options: `-NoUi` or `--no-ui` skips the UI build, `-Dev` or `--dev` also
+installs `pytest` and `ruff` and runs the tests, `-Python` or `--python` picks the interpreter.
+
+Then run MaaSSpec through the launcher: `.\maasspec.cmd serve` on Windows, `./maasspec.sh serve` elsewhere.
+
+Command line only, without a clone: `pipx install git+https://github.com/dboudreau00/MaaSSpec`. That install
+has no web UI, because the UI is built from the checkout.
+
 ## Screens
 
 The screenshots use synthetic data.
@@ -115,6 +146,8 @@ Phone width.
 ## Layout
 
 ```text
+install.ps1, install.sh           one-step install into .venv, with the UI build
+maasspec.cmd, maasspec.sh         launchers for the installed .venv
 schema/spectrum.schema.json       generated from the pydantic models
 src/maasspec/models.py            the contract
 src/maasspec/engine.py            hash, scan, run modules, seal findings; feed records
@@ -130,13 +163,13 @@ docs/images/                      README screenshots
 tests/                            synthetic fixtures only, no live calls
 ```
 
-## Run
+## Run by hand
 
-Python 3.12+.
+The installer does this for you. Python 3.12+.
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install -e . pytest      # Windows: .venv\Scripts\pip
+.venv/bin/pip install -e ".[dev]"      # Windows: .venv\Scripts\pip
 .venv/bin/python -m maasspec analyze path/to/file --out spectrum.json
 .venv/bin/python -m maasspec validate spectrum.json
 .venv/bin/python -m pytest
@@ -204,10 +237,11 @@ selectors, fetch and import feeds, and send spectra to NocTORnal. It runs on you
 not execute, download, or render a sample.
 
 ```bash
-npm --prefix ui/app install --ignore-scripts      # once; needs Node 20+
-npm --prefix ui/app run build
-python -m maasspec serve                          # prints http://127.0.0.1:8787/#t=<token>
+./maasspec.sh serve        # Windows: .\maasspec.cmd serve; prints http://127.0.0.1:8787/#t=<token>
 ```
+
+The installer builds the UI. To build it by hand: `npm --prefix ui/app ci --ignore-scripts` (once, Node 20+),
+then `npm --prefix ui/app run build`.
 
 Open the printed URL. The token in the fragment is required for every API call and changes on each run.
 Keys stay in the environment of the `serve` process (`MAASSPEC_ABUSECH_KEY`, `MAASSPEC_NOCTORNAL_URL`,
