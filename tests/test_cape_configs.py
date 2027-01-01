@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from maasspec.engine import MAX_REPORT_BYTES, analyze_path
 
 PAYLOAD = "ab" * 32
@@ -240,6 +242,21 @@ def test_two_fields_with_the_same_short_name_keep_separate_context(tmp_path: Pat
     )
     config = next(f for f in spectrum.findings if f.subtype == "cape_parser_config")
     assert sorted(config.context.values()) == ["a.example.test", "b.example.test"]
+
+
+@pytest.mark.parametrize("bad", ["http://[x", "http://[::1", "https://a\u2100.example.test/x", "93.184.216.34:\u00b2"])
+def test_one_malformed_c2_does_not_blank_the_report(tmp_path: Path, bad: str) -> None:
+    report = {**REPORT, "signatures": [{"name": "stealer_behavior"}]}
+    clean = _analyze(tmp_path, report)
+    report["CAPE"] = {**REPORT["CAPE"], "configs": [*REPORT["CAPE"]["configs"], {"OtherRAT": {"C2": [bad, "late.example.test"]}}]}
+    spectrum = _analyze(tmp_path, report)
+    assert not [e for e in spectrum.errors if e.severity == "error"]
+    assert spectrum.summary.family == clean.summary.family
+    values = {f.value for f in spectrum.findings}
+    assert {f.value for f in clean.findings} | {"late.example.test"} <= values
+    if bad.startswith("http"):
+        kept = next(f for f in spectrum.findings if f.value == bad)
+        assert [(s.kind, s.normalized) for s in kept.selectors] == [("url", bad.lower())]
 
 
 def test_a_network_value_with_a_control_character_is_skipped(tmp_path: Path) -> None:

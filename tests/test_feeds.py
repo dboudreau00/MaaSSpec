@@ -315,6 +315,16 @@ def test_unpacme_rejects_a_document_without_results() -> None:
         _spectra(UnpacMeFeed(), {"id": "x"})
 
 
+def test_a_malformed_url_keeps_its_record() -> None:
+    bad = "http://[x"
+    threatfox = {"query_status": "ok", "data": [{"id": "1", "ioc": bad, "ioc_type": "url", "malware_printable": "Example RAT"}]}
+    unpacme = {"id": "u1", "sha256": SHA_A, "time": 1, "results": [{"hashes": {"sha256": SHA_B}, "urls": [bad]}]}
+    for adapter, document in ((ThreatFoxFeed(), threatfox), (UnpacMeFeed(), unpacme)):
+        (spectrum,) = _spectra(adapter, document)
+        assert not [e for e in spectrum.errors if e.severity == "error"], adapter.feed
+        assert [(s.kind, s.normalized) for f in spectrum.findings if f.value == bad for s in f.selectors] == [("url", bad)]
+
+
 def test_import_stops_at_the_limit_and_refuses_junk() -> None:
     many = {"query_status": "ok", "data": [{"sha256_hash": SHA_A}, {"sha256_hash": SHA_B}]}
     assert len(_spectra(MalwareBazaarFeed(), many, limit=1)) == 1

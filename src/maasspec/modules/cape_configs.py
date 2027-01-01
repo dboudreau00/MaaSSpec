@@ -15,7 +15,6 @@ import re
 from collections.abc import Iterator
 from itertools import islice
 from typing import Any
-from urllib.parse import urlsplit
 
 from maasspec.models import (
     Artifact,
@@ -26,7 +25,7 @@ from maasspec.models import (
     SourceRef,
 )
 from maasspec.modules.base import ModuleOutput
-from maasspec.selectors import is_unroutable, selector_findings
+from maasspec.selectors import is_unroutable, selector_findings, url_host
 
 MAX_CONFIGS = 20
 MAX_PAIRS = 200
@@ -225,7 +224,7 @@ def _c2(raw: str, source: SourceRef) -> DraftFinding | None:
         "source": source,
     }
     if re.match(r"https?://", value, re.IGNORECASE):
-        host = (urlsplit(value).hostname or "").lower()
+        host = url_host(value)
         private = is_unroutable(host)
         selectors = [Selector(kind="url", value=value, normalized=host or value.lower())]
         if host:
@@ -272,7 +271,7 @@ def _ip_port(value: str) -> tuple[ipaddress.IPv4Address | ipaddress.IPv6Address,
     if value.count(":") != 1 and not value.startswith("["):
         return None
     host, _, port = value.rpartition(":")
-    if not port.isdigit() or not 1 <= int(port) <= 65535:
+    if not (port.isascii() and port.isdigit()) or not 1 <= int(port) <= 65535:
         return None
     try:
         return ipaddress.ip_address(host.strip("[]")), int(port)

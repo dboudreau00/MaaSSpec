@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from urllib.parse import urlsplit
 
 from maasspec.context import AnalysisContext
 from maasspec.models import (
@@ -15,7 +14,7 @@ from maasspec.models import (
 )
 from maasspec.modules.base import Module, ModuleOutput
 from maasspec.modules.cape_configs import normalize_cape_section
-from maasspec.selectors import is_unroutable
+from maasspec.selectors import is_unroutable, url_host
 
 _GRADE = ProposedGrade(
     source_reliability="C",
@@ -192,7 +191,7 @@ def _as_dicts(value: object) -> list[dict]:
 def _net(kind: str, value: str, technique: str) -> DraftFinding:
     finding_type = "c2" if kind in {"url", "domain", "ipv4"} else "other"
     private = (kind == "ipv4" and is_unroutable(value)) or (
-        kind == "url" and is_unroutable(_url_host(value))
+        kind == "url" and is_unroutable(url_host(value))
     )
     return DraftFinding(
         type=finding_type,
@@ -206,10 +205,3 @@ def _net(kind: str, value: str, technique: str) -> DraftFinding:
         proposed_grade=_PRIVATE_GRADE if private else _GRADE,
         tags=["sandbox", "cape", "scope:private"] if private else ["sandbox", "cape"],
     )
-
-
-def _url_host(value: str) -> str:
-    try:
-        return urlsplit(value).hostname or ""
-    except ValueError:
-        return ""
