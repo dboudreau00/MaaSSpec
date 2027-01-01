@@ -33,7 +33,7 @@ MAX_SIGNATURES = 40
 
 class CapeModule(Module):
     name = "cape"
-    version = "0.3.1"
+    version = "0.3.2"
 
     def accepts(self, ctx: AnalysisContext) -> bool:
         return ctx.input_type == "cape_report"

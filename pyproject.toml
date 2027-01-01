@@ -1,6 +1,6 @@
 [project]
 name = "maasspec"
-version = "0.3.1"
+version = "0.3.2"
 description = "Provenance-first malware spectrometer. Emits structured spectra for case systems such as NocTORnal."
 readme = "README.md"
 requires-python = ">=3.12"

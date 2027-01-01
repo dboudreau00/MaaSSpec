@@ -46,7 +46,7 @@ class FetchOptions:
 class FeedAdapter:
     feed = "feed"
     name = "feed.base"
-    version = "0.3.1"
+    version = "0.3.2"
     hosts: frozenset[str] = frozenset()
     queries: ClassVar[dict[str, str]] = {}
     needs_key = True
