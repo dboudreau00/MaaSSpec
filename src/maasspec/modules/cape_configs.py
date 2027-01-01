@@ -17,6 +17,7 @@ from itertools import islice
 from typing import Any
 
 from maasspec.models import (
+    AnalysisError,
     Artifact,
     DraftFinding,
     FamilySummary,
@@ -102,14 +103,31 @@ def normalize_cape_section(document: dict, producer: str) -> ModuleOutput:
     if not isinstance(section, dict):
         return out
     seen: set[tuple[str, str]] = set()
-    for index, entry in enumerate(_dicts(section.get("configs"))[:MAX_CONFIGS], start=1):
-        _config(out, entry, index, seen, producer)
-    for index, payload in enumerate(_dicts(section.get("payloads"))[:MAX_PAYLOADS], start=1):
+    cut: set[str] = set()
+    configs, payloads = _dicts(section.get("configs")), _dicts(section.get("payloads"))
+    if len(configs) > MAX_CONFIGS:
+        cut.add(f"{MAX_CONFIGS} configs")
+    if len(payloads) > MAX_PAYLOADS:
+        cut.add(f"{MAX_PAYLOADS} payloads")
+    for index, entry in enumerate(configs[:MAX_CONFIGS], start=1):
+        _config(out, entry, index, seen, cut, producer)
+    for index, payload in enumerate(payloads[:MAX_PAYLOADS], start=1):
         _payload(out, payload, index, producer)
+    if cut:
+        out.errors.append(
+            AnalysisError(
+                severity="warning",
+                module="cape",
+                message=f"CAPE output hit a cap: {', '.join(sorted(cut))}. Later values were not emitted.",
+                recoverable=True,
+            )
+        )
     return out
 
 
-def _config(out: ModuleOutput, entry: dict, index: int, seen: set[tuple[str, str]], producer: str) -> None:
+def _config(
+    out: ModuleOutput, entry: dict, index: int, seen: set[tuple[str, str]], cut: set[str], producer: str
+) -> None:
     linked = _hashes(entry.get("_associated_config_hashes"))
     for key, fields in entry.items():
         if str(key).startswith("_") or not isinstance(fields, dict):
@@ -129,7 +147,10 @@ def _config(out: ModuleOutput, entry: dict, index: int, seen: set[tuple[str, str
                 )
             )
         source = SourceRef(artifact_id=artifact_id, method="cape_config", section=family)
-        pairs = list(islice(_flatten(fields, "", family), MAX_PAIRS))
+        pairs = list(islice(_flatten(fields, cut, "", family), MAX_PAIRS + 1))
+        if len(pairs) > MAX_PAIRS:
+            cut.add(f"{MAX_PAIRS} values in one config")
+            pairs.pop()
         out.findings.append(
             DraftFinding(
                 type="config",
@@ -312,18 +333,24 @@ def _payload(out: ModuleOutput, payload: dict, index: int, producer: str) -> Non
     )
 
 
-def _flatten(value: Any, name: str = "", path: str = "", depth: int = 0) -> Iterator[tuple[str, str, str]]:
+def _flatten(
+    value: Any, cut: set[str], name: str = "", path: str = "", depth: int = 0
+) -> Iterator[tuple[str, str, str]]:
+    """(name, path, text) for every leaf. A cap that trips is named in `cut`."""
     if isinstance(value, dict):
         if depth >= MAX_DEPTH:
+            cut.add(f"{MAX_DEPTH} levels of nesting")
             return
         for key, item in value.items():
             if str(key).startswith("_"):
                 continue
             label = _text(key, 64)
-            yield from _flatten(item, label, f"{path}.{label}" if path else label, depth + 1)
+            yield from _flatten(item, cut, label, f"{path}.{label}" if path else label, depth + 1)
     elif isinstance(value, list):
+        if len(value) > MAX_LIST:
+            cut.add(f"{MAX_LIST} entries in one list")
         for position, item in enumerate(value[:MAX_LIST]):
-            yield from _flatten(item, name, f"{path}[{position}]", depth + 1)
+            yield from _flatten(item, cut, name, f"{path}[{position}]", depth + 1)
     elif isinstance(value, bool):
         yield name, path, "true" if value else "false"
     elif isinstance(value, (str, int, float)):

@@ -28,7 +28,12 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from maasspec import __version__, net
-from maasspec.engine import MAX_REPORT_BYTES, analyze_path, spectra_from_feed
+from maasspec.engine import (
+    MAX_REPORT_BYTES,
+    analyze_path,
+    records_left_out,
+    spectra_from_feed,
+)
 from maasspec.feeds import ADAPTERS, get_adapter
 from maasspec.feeds.base import MAX_IMPORT_BYTES, FeedFormatError, FetchOptions
 from maasspec.ingest.noctornal import IngestClient, check_base_url
@@ -164,15 +169,16 @@ class Session:
         spectrum.input.filename = name
         return self.add([spectrum])
 
-    def import_feed(self, feed: str, data: bytes, limit: int) -> list[dict]:
+    def import_feed(self, feed: str, data: bytes, limit: int) -> dict:
         adapter = _adapter(feed)
         try:
             spectra = list(spectra_from_feed(adapter, data, limit=limit))
+            left = records_left_out(adapter, data, limit) if len(spectra) == limit else 0
         except FeedFormatError as exc:
             raise ApiError(400, str(exc)) from exc
         if not spectra:
             raise ApiError(400, "No records found in that input.")
-        return self.add(spectra)
+        return {"spectra": self.add(spectra), "leftOut": left}
 
     def fetch(self, payload: dict) -> dict:
         feed = _text(payload, "feed")
@@ -202,7 +208,7 @@ class Session:
                 self._fetches.popitem(last=False)
         return {"fetchId": fetch_id, "bytes": len(body)}
 
-    def import_fetched(self, payload: dict) -> list[dict]:
+    def import_fetched(self, payload: dict) -> dict:
         fetch_id = _text(payload, "fetchId")
         with self._lock:
             held = self._fetches.get(fetch_id)
@@ -215,7 +221,8 @@ class Session:
         ids = payload.get("ids")
         if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
             raise ApiError(400, "ids must be a non-empty list of analysis ids.")
-        ids = list(dict.fromkeys(ids))[:MAX_SEND]
+        ids = list(dict.fromkeys(ids))
+        ids, over = ids[:MAX_SEND], ids[MAX_SEND:]
         url = self.env.get(INGEST_URL_ENV, "")
         key = self.env.get(INGEST_KEY_ENV, "")
         if not url or not key:
@@ -251,6 +258,8 @@ class Session:
                 stopped = True
                 continue
             results.append({"id": spectrum_id, "status": "ok", **_ingest_reply(body)})
+        reason = f"One request sends at most {MAX_SEND}."
+        results.extend({"id": spectrum_id, "status": "not_sent", "message": reason} for spectrum_id in over)
         return results
 
 
@@ -348,11 +357,11 @@ class _Handler(BaseHTTPRequestHandler):
         elif method == "POST" and path == "/api/import":
             feed = (query.get("feed") or [""])[0]
             limit = _limit(_query_int(query, "limit", 1000))
-            self._json(200, {"spectra": session.import_feed(feed, self._body(MAX_IMPORT_BYTES), limit)})
+            self._json(200, session.import_feed(feed, self._body(MAX_IMPORT_BYTES), limit))
         elif method == "POST" and path == "/api/feeds/fetch":
             self._json(200, session.fetch(self._json_body()))
         elif method == "POST" and path == "/api/feeds/import":
-            self._json(200, {"spectra": session.import_fetched(self._json_body())})
+            self._json(200, session.import_fetched(self._json_body()))
         elif method == "POST" and path == "/api/send":
             self._json(200, {"results": session.send(self._json_body())})
         else:

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { AlertTriangle, Check, Loader2, OctagonX, X } from 'lucide-react'
 
 import { Button, CopyButton, Help, Notice, TypeChip } from '../components/ui'
-import { api, errorText } from '../api'
+import { api, errorText, SEND_BATCH } from '../api'
 import type { ApiStatus, SendResult, Spectrum } from '../types'
 
 type Props = {
@@ -30,9 +30,15 @@ export default function Send({ status, statusError, spectra, selected, onSelect 
     const ids = rows.map((s) => s.id)
     setPhase('sending')
     setError(null)
+    const done: Record<string, SendResult> = {}
+    setResults(done)
     try {
-      const r = await api.send(ids)
-      setResults(Object.fromEntries(r.results.map((x) => [x.id, x])))
+      for (let i = 0; i < ids.length; i += SEND_BATCH) {
+        const { results: batch } = await api.send(ids.slice(i, i + SEND_BATCH))
+        for (const x of batch) done[x.id] = x
+        setResults({ ...done })
+        if (batch.some((x) => x.status === 'failed')) break
+      }
       setPhase('done')
     } catch (e) {
       setError(errorText(e))
@@ -197,8 +203,8 @@ export default function Send({ status, statusError, spectra, selected, onSelect 
 }
 
 function ResultCell({ phase, r }: { phase: Phase; r: SendResult | undefined }) {
-  if (phase === 'ready') return <span className="text-[12px] text-faint">ready</span>
-  if (phase === 'sending')
+  if (!r && phase === 'ready') return <span className="text-[12px] text-faint">ready</span>
+  if (!r && phase === 'sending')
     return (
       <span className="inline-flex items-center gap-1.5 text-[12px] text-muted">
         <Loader2 size={12} className="animate-spin" /> sending
@@ -222,7 +228,7 @@ function ResultCell({ phase, r }: { phase: Phase; r: SendResult | undefined }) {
         </span>
       )
     case 'not_sent':
-      return <span className="text-[12px] text-muted">not sent</span>
+      return <span className="text-[12px] text-muted">not sent{r.message && `: ${r.message}`}</span>
   }
 }
 

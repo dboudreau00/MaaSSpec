@@ -28,6 +28,7 @@ _PRIVATE_GRADE = ProposedGrade(
 )
 MAX_NETWORK_PER_KIND = 200
 MAX_FAMILIES_NAMED = 5
+MAX_SIGNATURES = 40
 
 
 class CapeModule(Module):
@@ -86,7 +87,17 @@ class CapeModule(Module):
                     recoverable=True,
                 )
             )
-        for signature in _as_dicts(document.get("signatures"))[:40]:
+        signatures = _as_dicts(document.get("signatures"))
+        if len(signatures) > MAX_SIGNATURES:
+            out.errors.append(
+                AnalysisError(
+                    severity="warning",
+                    module=self.name,
+                    message=f"CAPE listed {len(signatures)} signatures. Only the first {MAX_SIGNATURES} were read.",
+                    recoverable=True,
+                )
+            )
+        for signature in signatures[:MAX_SIGNATURES]:
             name = signature.get("name") or signature.get("description")
             if isinstance(name, str) and name:
                 out.findings.append(

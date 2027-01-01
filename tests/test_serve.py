@@ -261,6 +261,24 @@ def test_a_broken_reply_keeps_the_results_of_the_sends_before_it(app) -> None:
     assert status == 502 and "broken reply" in payload["error"]
 
 
+def test_an_import_says_how_many_records_it_left_out(app) -> None:
+    data = json.dumps(TF).encode()
+    for limit, left in ((2, 1), (3, 0)):
+        status, _, body = call(app, "POST", f"/api/import?feed=threatfox&limit={limit}", body=data)
+        reply = json.loads(body)
+        assert status == 200 and (len(reply["spectra"]), reply["leftOut"]) == (limit, left)
+
+
+def test_ids_past_the_send_cap_come_back_with_a_reason(app, monkeypatch) -> None:
+    monkeypatch.setattr("maasspec.serve.MAX_SEND", 2)
+    ids = [s["analysis_id"] for s in tf_spectra(app)]
+    app.requests.clear()
+    app.handlers["case.example.test"] = lambda request: _Response(b"{}")
+    _, payload = post_json(app, "/api/send", {"ids": ids})
+    assert [r["status"] for r in payload["results"]] == ["ok", "ok", "not_sent"] and len(app.requests) == 2
+    assert payload["results"][2] == {"id": ids[2], "status": "not_sent", "message": "One request sends at most 2."}
+
+
 def test_send_checks_its_inputs_and_configuration(app) -> None:
     ids = [s["analysis_id"] for s in tf_spectra(app)]
     assert post_json(app, "/api/send", {"ids": []})[0] == 400

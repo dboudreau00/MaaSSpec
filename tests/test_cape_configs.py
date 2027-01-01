@@ -259,6 +259,35 @@ def test_one_malformed_c2_does_not_blank_the_report(tmp_path: Path, bad: str) ->
         assert [(s.kind, s.normalized) for s in kept.selectors] == [("url", bad.lower())]
 
 
+def _warnings(spectrum) -> list[str]:
+    return [e.message for e in spectrum.errors if e.severity == "warning"]
+
+
+def test_every_cape_cap_that_trips_is_said(tmp_path: Path) -> None:
+    def warned(section: dict) -> list[str]:
+        return _warnings(_analyze(tmp_path, {"signatures": [{"name": "x"}], "CAPE": section}))
+
+    hosts = [f"93.184.216.{i}:443" for i in range(1, 52)]
+    assert warned({"configs": [{"A": {"C2": hosts[:50]}}]}) == []
+    tail = " Later values were not emitted."
+    assert warned({"configs": [{"A": {"C2": hosts}}]}) == [f"CAPE output hit a cap: 50 entries in one list.{tail}"]
+    fields = {f"Field{i}": "v" for i in range(201)}
+    assert warned({"configs": [{"A": fields}]}) == [f"CAPE output hit a cap: 200 values in one config.{tail}"]
+    assert warned({"configs": [{"A": {"a": {"b": {"c": {"d": {"C2": "x.example.test"}}}}}}]}) == [
+        f"CAPE output hit a cap: 4 levels of nesting.{tail}"
+    ]
+    many = {"configs": [{"A": {"Note": "v"}}] * 21, "payloads": [{"sha256": PAYLOAD}] * 51}
+    assert warned(many) == [f"CAPE output hit a cap: 20 configs, 50 payloads.{tail}"]
+
+
+def test_signatures_past_the_cap_are_said(tmp_path: Path) -> None:
+    rows = [{"name": f"sig_{i}"} for i in range(41)]
+    assert _warnings(_analyze(tmp_path, {"signatures": rows[:40]})) == []
+    spectrum = _analyze(tmp_path, {"signatures": rows})
+    assert _warnings(spectrum) == ["CAPE listed 41 signatures. Only the first 40 were read."]
+    assert len(spectrum.findings) == 40
+
+
 def test_a_network_value_with_a_control_character_is_skipped(tmp_path: Path) -> None:
     report = {"network": {"hosts": [{"ip": "1.2.3.4\x00x"}, {"ip": "198.51.100.7"}],
                           "dns": [{"request": "bad\x01.example.test"}, {"request": "good.example.test"}]}}

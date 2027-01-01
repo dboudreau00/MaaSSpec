@@ -122,6 +122,9 @@ export type Spectrum = {
   raw: RawSpectrum
 }
 
+/** Spectra a request added. `leftOut` counts the feed records past the import limit. */
+export type Loaded = { spectra: RawSpectrum[]; leftOut?: number }
+
 // /api/status
 
 export type FeedStatus = { needsKey: boolean; keySet: boolean; queries: Record<string, string> }
