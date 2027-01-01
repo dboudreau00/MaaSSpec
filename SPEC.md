@@ -124,9 +124,9 @@ is the package version and is informational.
 
 ## CAPE reports
 
-The CAPE normalizer reads `network` (hosts, http, https, dns), `signatures`, `malfamily`, and the
-`CAPE` section CAPE's own parsers fill: `CAPE.configs` and `CAPE.payloads`. Custom extractors for
-dumped payloads are CAPE parsers, written for and run by CAPE (`custom/parsers/` on the CAPE host,
+The CAPE normalizer reads `network` (hosts, http, https, dns), `signatures`, `detections` (`malfamily` in
+reports from before CAPE renamed it in March 2020), and the `CAPE` section CAPE's own
+parsers fill: `CAPE.configs` and `CAPE.payloads`. Custom extractors for dumped payloads are CAPE parsers, written for and run by CAPE (`custom/parsers/` on the CAPE host,
 enabled with `[CAPE_extractors]` in `processing.conf`). MaaSSpec does not run extractor code.
 
 A `configs` entry is `{family: {fields}}`; field names are the parser's own, so they are read by

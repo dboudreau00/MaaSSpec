@@ -28,6 +28,7 @@ _PRIVATE_GRADE = ProposedGrade(
     rationale="Non-public address in a sandbox report, often the sandbox itself. A C2 claim for it is doubtful.",
 )
 MAX_NETWORK_PER_KIND = 200
+MAX_FAMILIES_NAMED = 5
 
 
 class CapeModule(Module):
@@ -106,9 +107,18 @@ class CapeModule(Module):
         out.findings.extend(parsed.findings)
         out.artifacts.extend(parsed.artifacts)
         out.errors.extend(parsed.errors)
-        family = document.get("malfamily")
-        if isinstance(family, str) and family.strip():
-            out.family = FamilySummary(name=family.strip(), confidence=0.5, method="cape_malfamily")
+        families, method = _detected_families(document)
+        if families:
+            out.family = FamilySummary(name=families[0], confidence=0.5, method=method)
+        if len(families) > 1:
+            out.errors.append(
+                AnalysisError(
+                    severity="info",
+                    module=self.name,
+                    message=f"CAPE detected {len(families)} families: {', '.join(families[:MAX_FAMILIES_NAMED])}. The family claim is the first.",
+                    recoverable=True,
+                )
+            )
         if parsed.family is not None and (out.family is None or parsed.family.confidence > out.family.confidence):
             out.family = parsed.family
         if not out.findings:
@@ -121,6 +131,21 @@ class CapeModule(Module):
                 )
             )
         return out
+
+
+def _detected_families(document: dict) -> tuple[list[str], str]:
+    """Family names in CAPE's order, and the field they came from.
+
+    CAPE renamed `malfamily` to `detections` in March 2020. It is a list of `{family, details}`, or a plain
+    name in some reports. The old field is read only when `detections` names nothing.
+    """
+    detections = document.get("detections")
+    rows = [row.get("family") for row in _as_dicts(detections)] or [detections]
+    for method, values in (("cape_detections", rows), ("cape_malfamily", [document.get("malfamily")])):
+        names = [value.strip() for value in values if isinstance(value, str) and value.strip()]
+        if names:
+            return list(dict.fromkeys(names)), method
+    return [], ""
 
 
 def parse_cape(data: bytes) -> dict | None:

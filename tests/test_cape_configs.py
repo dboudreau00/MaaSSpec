@@ -106,6 +106,29 @@ def test_parser_family_beats_malfamily_but_network_rows_keep_their_cap(tmp_path:
     assert network and all(f.confidence <= 0.45 for f in network)
 
 
+def test_the_family_comes_from_detections_in_either_shape(tmp_path: Path) -> None:
+    base = {"signatures": [{"name": "stealer_behavior"}]}
+    for detections in ([{"family": " ExampleRAT ", "details": [{"Yara": PAYLOAD}]}], "ExampleRAT"):
+        family = _analyze(tmp_path, {**base, "detections": detections}).summary.family
+        assert (family.name, family.confidence, family.method) == ("ExampleRAT", 0.5, "cape_detections")
+    old = _analyze(tmp_path, {**base, "malfamily": "lumma"}).summary.family
+    assert (old.name, old.method) == ("lumma", "cape_malfamily")
+    both = _analyze(tmp_path, {**base, "detections": [{"family": "ExampleRAT"}], "malfamily": "lumma"})
+    assert both.summary.family.name == "ExampleRAT"
+    for odd in ([], [{"family": None}, "text", {"details": []}], {"family": "x"}, 7, ""):
+        assert _analyze(tmp_path, {**base, "detections": odd}).summary.family is None
+
+
+def test_more_than_one_detected_family_is_said_and_a_parser_family_still_wins(tmp_path: Path) -> None:
+    detections = [{"family": "ExampleRAT"}, {"family": "OtherRAT"}, {"family": "ExampleRAT"}]
+    spectrum = _analyze(tmp_path, {"signatures": [{"name": "x"}], "detections": detections})
+    assert spectrum.summary.family.name == "ExampleRAT"
+    assert [e.message for e in spectrum.errors] == [
+        "CAPE detected 2 families: ExampleRAT, OtherRAT. The family claim is the first."
+    ]
+    assert _analyze(tmp_path, {**REPORT, "detections": "OtherRAT"}).summary.family.method == "cape_parser"
+
+
 def test_a_report_with_only_a_cape_section_is_recognised(tmp_path: Path) -> None:
     spectrum = _analyze(tmp_path, {"CAPE": {"configs": [{"Tiny": {"C2": "c2.example.test"}}]}})
     assert spectrum.input.type == "cape_report"
