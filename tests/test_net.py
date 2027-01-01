@@ -1,3 +1,5 @@
+import http.client
+import io
 import urllib.error
 import urllib.request
 
@@ -97,6 +99,29 @@ def test_an_unreachable_host_is_a_plain_error() -> None:
 
     with pytest.raises(net.HttpError, match="unreachable"):
         net.request("https://api.example.test/x", allow_hosts={"api.example.test"}, opener=down)
+
+
+@pytest.mark.parametrize(
+    "error", [http.client.IncompleteRead(b"{", 40), http.client.BadStatusLine("SECRET"), ConnectionResetError(), TimeoutError()]
+)
+def test_a_broken_reply_is_a_plain_error_wherever_it_breaks(error: Exception) -> None:
+    def fail(*args):
+        raise error
+
+    def half_read(request, timeout):
+        response = _Response()
+        response.read = fail
+        return response
+
+    def half_read_rejection(request, timeout):
+        rejection = urllib.error.HTTPError(request.full_url, 422, "bad", {}, io.BytesIO())
+        rejection.read = fail
+        raise rejection
+
+    for opener, message in ((fail, "broken reply|unreachable"), (half_read, "broken reply"), (half_read_rejection, "HTTP 422")):
+        with pytest.raises(net.HttpError, match=message) as caught:
+            net.request("https://api.example.test/x", allow_hosts={"api.example.test"}, opener=opener, error_body=True)
+        assert "SECRET" not in str(caught.value)
 
 
 def test_the_default_opener_never_uses_a_proxy_from_the_environment(monkeypatch) -> None:

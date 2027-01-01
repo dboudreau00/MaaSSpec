@@ -8,6 +8,7 @@ Responses are read up to a cap. Exceptions never carry headers or the query.
 
 from __future__ import annotations
 
+import http.client
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable, Mapping
@@ -19,6 +20,10 @@ DEFAULT_MAX_BYTES = 64 * 1024 * 1024
 USER_AGENT = "maasspec/0.3.1"
 
 Opener = Callable[[urllib.request.Request, float], Any]
+
+
+#: Fixed text: a broken status line or body is the far end's own bytes and stays out of messages.
+BROKEN_REPLY = "The endpoint sent a broken reply. The request may have arrived."
 
 
 class HttpError(RuntimeError):
@@ -73,12 +78,19 @@ def request(
     except urllib.error.HTTPError as exc:
         detail = ""
         if error_body:
-            detail = " " + exc.read(500).decode("utf-8", errors="replace")
+            try:
+                detail = " " + exc.read(500).decode("utf-8", errors="replace")
+            except (OSError, http.client.HTTPException):
+                detail = ""
         raise HttpError(f"HTTP {exc.code}.{detail}") from exc
+    except http.client.HTTPException as exc:
+        raise HttpError(BROKEN_REPLY) from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise HttpError("The endpoint was unreachable.") from exc
     try:
         payload = response.read(max_bytes + 1)
+    except (OSError, http.client.HTTPException) as exc:
+        raise HttpError(BROKEN_REPLY) from exc
     finally:
         close = getattr(response, "close", None)
         if close:

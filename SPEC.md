@@ -209,6 +209,9 @@ spectrum and feed files; 1 MiB for JSON). An import limit is at most 5,000, what
 | `POST /api/feeds/import` | turn a held fetch into spectra |
 | `POST /api/send` | send held spectra by analysis id, in order, stop at the first failure |
 
+A reply that is cut short or garbled is a failed row that says the request may have arrived. The rows
+before it keep their results, and sending again is safe under the same `Idempotency-Key`.
+
 `/api/send` takes ids only: what is sent is what the server produced or validated, serialized the
 same way as `maasspec ingest`. The UI shows destination host, key state, Idempotency-Key per
 spectrum, and per-row results (sent, failed with status, not sent).

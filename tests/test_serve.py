@@ -243,6 +243,24 @@ def test_send_stops_at_the_first_failure(app) -> None:
     assert INGEST_KEY not in json.dumps(payload)
 
 
+def test_a_broken_reply_keeps_the_results_of_the_sends_before_it(app) -> None:
+    ids = [s["analysis_id"] for s in tf_spectra(app)]
+
+    class Cut(_Response):
+        def read(self, n: int = -1) -> bytes:
+            raise http.client.IncompleteRead(self.body, 40)
+
+    replies = [_Response(b'{"batch_id":"bt_1","accepted":true,"duplicate":false}'), Cut(b"{")]
+    app.requests.clear()
+    app.handlers["case.example.test"] = lambda request: replies[len(app.requests) - 1]
+    status, payload = post_json(app, "/api/send", {"ids": ids})
+    assert status == 200 and [r["status"] for r in payload["results"]] == ["ok", "failed", "not_sent"]
+    assert "may have arrived" in payload["results"][1]["message"]
+    app.handlers["api.unpac.me"] = lambda request: Cut(b"{")
+    status, payload = post_json(app, "/api/feeds/fetch", {"feed": "unpacme", "query": "feed"})
+    assert status == 502 and "broken reply" in payload["error"]
+
+
 def test_send_checks_its_inputs_and_configuration(app) -> None:
     ids = [s["analysis_id"] for s in tf_spectra(app)]
     assert post_json(app, "/api/send", {"ids": []})[0] == 400
