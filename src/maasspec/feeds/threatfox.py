@@ -13,14 +13,13 @@ import ipaddress
 import json
 from collections.abc import Iterator
 from typing import ClassVar
-from urllib.parse import urlsplit
 
 from maasspec import net
 from maasspec.feeds import base
 from maasspec.feeds.base import FeedAdapter, FeedFormatError, FetchOptions
 from maasspec.models import Artifact, DraftFinding, FamilySummary, Selector, SourceRef
 from maasspec.modules.base import ModuleOutput
-from maasspec.selectors import is_unroutable
+from maasspec.selectors import is_unroutable, url_host
 
 API_URL = "https://threatfox-api.abuse.ch/api/v1/"
 _ALIASES = {
@@ -209,7 +208,7 @@ def _ioc_finding(
         "proposed_grade": grade,
     }
     if ioc_type == "url":
-        host = (urlsplit(ioc).hostname or "").lower()
+        host = url_host(ioc)
         selectors = [Selector(kind="url", value=ioc, normalized=host or ioc.lower())]
         if host:
             selectors.append(Selector(kind="domain", value=host, normalized=host))

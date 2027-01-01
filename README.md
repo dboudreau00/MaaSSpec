@@ -8,7 +8,7 @@ the graph, and the custody chain. MaaSSpec does not.
 
 ![Spectra list with feed records, samples, an archive, and a CAPE report](docs/images/01-spectra.png)
 
-**0.3.1 is the framework.** The static scan, the spectrum schema, the CAPE normalizer (including CAPE's
+**0.3.2 is the framework.** The static scan, the spectrum schema, the CAPE normalizer (including CAPE's
 own parser output), three public-feed adapters (MalwareBazaar, ThreatFox, UnpacMe), the NocTORnal ingest
 client, a local web UI, and the family-plugin contract run. The only family module is a synthetic marker
 used to prove that contract. It does not identify a real family.
@@ -192,8 +192,8 @@ before. MaaSSpec never calls the parse endpoint. The `Idempotency-Key` is the `a
 
 ## CAPE reports
 
-`analyze` reads a CAPE `report.json` (up to 128 MiB, and the console's upload takes the same): network, signatures, `malfamily`, and the `CAPE`
-section that CAPE's configuration parsers fill. Write custom extractors as CAPE parsers (`custom/parsers/`
+`analyze` reads a CAPE `report.json` (up to 128 MiB, and the console's upload takes the same): network, signatures, `detections` (or the older
+`malfamily`), and the `CAPE` section that CAPE's configuration parsers fill. Write custom extractors as CAPE parsers (`custom/parsers/`
 on the CAPE host); their `CAPE.configs` output becomes C2, key, and identifier findings capped at 0.6.
 See `SPEC.md`.
 

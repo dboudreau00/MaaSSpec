@@ -220,6 +220,11 @@ def spectra_from_feed(
         yield spectrum_from_feed_record(adapter, record)
 
 
+def records_left_out(adapter: FeedAdapter, data: bytes, limit: int) -> int:
+    """How many records `spectra_from_feed` leaves unread at this limit."""
+    return max(0, sum(1 for _ in adapter.records(data)) - limit)
+
+
 def _run_guarded(name: str, call) -> ModuleOutput:
     try:
         return call()

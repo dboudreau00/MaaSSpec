@@ -3,13 +3,13 @@ import { AlertTriangle, Check, Loader2 } from 'lucide-react'
 
 import { Button, CopyButton, Help, Notice, Toggle } from './ui'
 import { api, errorText, type FetchBody } from '../api'
-import type { RawSpectrum } from '../types'
+import type { Loaded } from '../types'
 
 type Props = {
   feed: FeedConfig
   envVar: string | null
   keyState: 'set' | 'unset' | 'none'
-  onImport: (raw: RawSpectrum[]) => void
+  onImport: (r: Loaded) => void
 }
 
 type Status = 'idle' | 'fetching' | 'fetched' | 'importing'
@@ -61,7 +61,7 @@ export function FeedCard({ feed, envVar, keyState, onImport }: Props) {
     setStatus('importing')
     setError(null)
     try {
-      onImport((await api.importFetched(fetched.fetchId)).spectra)
+      onImport(await api.importFetched(fetched.fetchId))
     } catch (e) {
       setError(errorText(e))
       setStatus('fetched')

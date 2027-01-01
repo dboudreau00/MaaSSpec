@@ -1,4 +1,4 @@
-import type { ApiStatus, RawSpectrum, SendResult } from './types'
+import type { ApiStatus, Loaded, SendResult } from './types'
 
 const TOKEN_KEY = 'maasspec.token'
 
@@ -94,7 +94,8 @@ const bytes = (file: File): RequestInit => ({
   body: file,
 })
 
-type Spectra = { spectra: RawSpectrum[] }
+/** The most `/api/send` takes in one request (MAX_SEND in serve.py). */
+export const SEND_BATCH = 500
 
 export type FetchBody = {
   feed: string
@@ -108,11 +109,11 @@ export type FetchBody = {
 
 export const api = {
   status: () => request<ApiStatus>('/api/status'),
-  spectra: () => request<Spectra>('/api/spectra'),
-  parse: (file: File) => request<Spectra>('/api/spectra/parse', bytes(file)),
-  analyze: (file: File) => request<Spectra>(`/api/analyze?filename=${encodeURIComponent(file.name)}`, bytes(file)),
-  importFile: (feed: string, file: File) => request<Spectra>(`/api/import?feed=${encodeURIComponent(feed)}`, bytes(file)),
+  spectra: () => request<Loaded>('/api/spectra'),
+  parse: (file: File) => request<Loaded>('/api/spectra/parse', bytes(file)),
+  analyze: (file: File) => request<Loaded>(`/api/analyze?filename=${encodeURIComponent(file.name)}`, bytes(file)),
+  importFile: (feed: string, file: File) => request<Loaded>(`/api/import?feed=${encodeURIComponent(feed)}`, bytes(file)),
   fetchFeed: (body: FetchBody) => request<{ fetchId: string; bytes: number }>('/api/feeds/fetch', json(body)),
-  importFetched: (fetchId: string) => request<Spectra>('/api/feeds/import', json({ fetchId })),
+  importFetched: (fetchId: string) => request<Loaded>('/api/feeds/import', json({ fetchId })),
   send: (ids: string[]) => request<{ results: SendResult[] }>('/api/send', json({ ids })),
 }

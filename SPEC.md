@@ -124,9 +124,9 @@ is the package version and is informational.
 
 ## CAPE reports
 
-The CAPE normalizer reads `network` (hosts, http, https, dns), `signatures`, `malfamily`, and the
-`CAPE` section CAPE's own parsers fill: `CAPE.configs` and `CAPE.payloads`. Custom extractors for
-dumped payloads are CAPE parsers, written for and run by CAPE (`custom/parsers/` on the CAPE host,
+The CAPE normalizer reads `network` (hosts, http, https, dns), `signatures`, `detections` (`malfamily` in
+reports from before CAPE renamed it in March 2020), and the `CAPE` section CAPE's own
+parsers fill: `CAPE.configs` and `CAPE.payloads`. Custom extractors for dumped payloads are CAPE parsers, written for and run by CAPE (`custom/parsers/` on the CAPE host,
 enabled with `[CAPE_extractors]` in `processing.conf`). MaaSSpec does not run extractor code.
 
 A `configs` entry is `{family: {fields}}`; field names are the parser's own, so they are read by
@@ -144,7 +144,9 @@ second under its path. A config URL or address that is not public is `scope:priv
 A report is recognised by CAPE's own shapes: `network` with a hosts, http, https or dns list,
 `signatures` with named entries, `behavior` with processes or a summary, or `CAPE` with configs or
 payloads. A bare `behavior` or `network` key is not enough. Network hosts, URLs and DNS names are
-de-duplicated and capped at 200 per kind, with a warning row when the cap trips. A non-public
+de-duplicated and capped at 200 per kind. Signatures are capped at 40, and `CAPE` output at 20 configs,
+200 values in one config, 50 entries in one list, 4 levels of nesting and 50 payloads. A cap that trips
+writes a warning row. A non-public
 address is `scope:private`, 0.35, C/4, as in configs and ThreatFox.
 
 ## Feeds
@@ -204,10 +206,13 @@ spectrum and feed files; 1 MiB for JSON). An import limit is at most 5,000, what
 | `GET /api/spectra` | the session's spectra |
 | `POST /api/spectra/parse` | validate a `.json` or `.jsonl` upload and add its spectra |
 | `POST /api/analyze?filename=` | static analysis of an upload (written to a temp file, then deleted) |
-| `POST /api/import?feed=&limit=` | turn a saved feed response or export into spectra |
+| `POST /api/import?feed=&limit=` | turn a saved feed response or export into spectra; `leftOut` counts the records past the limit |
 | `POST /api/feeds/fetch` | one read-only feed query; the server keeps the response |
 | `POST /api/feeds/import` | turn a held fetch into spectra |
-| `POST /api/send` | send held spectra by analysis id, in order, stop at the first failure |
+| `POST /api/send` | send held spectra by analysis id, in order, stop at the first failure; at most 500 per request, the rest come back `not_sent` with the reason. The UI sends in batches of 500 |
+
+A reply that is cut short or garbled is a failed row that says the request may have arrived. The rows
+before it keep their results, and sending again is safe under the same `Idempotency-Key`.
 
 `/api/send` takes ids only: what is sent is what the server produced or validated, serialized the
 same way as `maasspec ingest`. The UI shows destination host, key state, Idempotency-Key per
@@ -242,4 +247,4 @@ in `100.64.0.0/10`, is not routable: it is tagged `scope:private` and scored 0.3
 
 Case management. Interactive reversing. A sandbox. OSINT collection beyond
 the three named feeds. Identity resolution. Shipping a real family decryptor
-inside 0.3.1. Downloading samples from any feed, or uploading to one.
+inside 0.3.2. Downloading samples from any feed, or uploading to one.

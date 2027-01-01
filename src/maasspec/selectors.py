@@ -93,13 +93,17 @@ def _type_for(kind: str) -> str:
     return "other"
 
 
+def url_host(value: str) -> str:
+    """Lowercase host of a URL, or "" when it has none or does not parse. Hostile input must not raise here."""
+    try:
+        return (urlsplit(value).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
 def _normalize(kind: str, value: str) -> str:
     if kind == "url":
-        try:
-            host = urlsplit(value).hostname
-        except ValueError:
-            host = None
-        return host.rstrip(".") if host else value.lower()
+        return url_host(value).rstrip(".") or value.lower()
     if kind == "email":
         return value.lower()
     return value

@@ -29,6 +29,14 @@ def test_feed_import_pipes_stdin_to_jsonl(monkeypatch, capsysbinary) -> None:
     assert b"2 spectra written" in captured.err
 
 
+def test_feed_import_says_how_many_records_the_limit_left_out(monkeypatch, capsysbinary) -> None:
+    for limit, said in (("1", b"1 spectra written. --limit 1 left out 1 more.\n"), ("2", b"2 spectra written.\n")):
+        _stdin(monkeypatch, json.dumps(RESPONSE).encode())
+        assert cli.main(["feed", "import", "malwarebazaar", "--limit", limit]) == 0
+        captured = capsysbinary.readouterr()
+        assert captured.err.replace(b"\r\n", b"\n") == said and len(captured.out.splitlines()) == int(limit)
+
+
 def test_the_full_pipe_import_then_ingest(monkeypatch, capsysbinary, tmp_path: Path) -> None:
     out = tmp_path / "spectra.jsonl"
     export = tmp_path / "response.json"

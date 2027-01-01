@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from urllib.parse import urlsplit
 
 from maasspec.context import AnalysisContext
 from maasspec.models import (
@@ -15,7 +14,7 @@ from maasspec.models import (
 )
 from maasspec.modules.base import Module, ModuleOutput
 from maasspec.modules.cape_configs import normalize_cape_section
-from maasspec.selectors import is_unroutable
+from maasspec.selectors import is_unroutable, url_host
 
 _GRADE = ProposedGrade(
     source_reliability="C",
@@ -28,11 +27,13 @@ _PRIVATE_GRADE = ProposedGrade(
     rationale="Non-public address in a sandbox report, often the sandbox itself. A C2 claim for it is doubtful.",
 )
 MAX_NETWORK_PER_KIND = 200
+MAX_FAMILIES_NAMED = 5
+MAX_SIGNATURES = 40
 
 
 class CapeModule(Module):
     name = "cape"
-    version = "0.3.1"
+    version = "0.3.2"
 
     def accepts(self, ctx: AnalysisContext) -> bool:
         return ctx.input_type == "cape_report"
@@ -86,7 +87,17 @@ class CapeModule(Module):
                     recoverable=True,
                 )
             )
-        for signature in _as_dicts(document.get("signatures"))[:40]:
+        signatures = _as_dicts(document.get("signatures"))
+        if len(signatures) > MAX_SIGNATURES:
+            out.errors.append(
+                AnalysisError(
+                    severity="warning",
+                    module=self.name,
+                    message=f"CAPE listed {len(signatures)} signatures. Only the first {MAX_SIGNATURES} were read.",
+                    recoverable=True,
+                )
+            )
+        for signature in signatures[:MAX_SIGNATURES]:
             name = signature.get("name") or signature.get("description")
             if isinstance(name, str) and name:
                 out.findings.append(
@@ -106,9 +117,18 @@ class CapeModule(Module):
         out.findings.extend(parsed.findings)
         out.artifacts.extend(parsed.artifacts)
         out.errors.extend(parsed.errors)
-        family = document.get("malfamily")
-        if isinstance(family, str) and family.strip():
-            out.family = FamilySummary(name=family.strip(), confidence=0.5, method="cape_malfamily")
+        families, method = _detected_families(document)
+        if families:
+            out.family = FamilySummary(name=families[0], confidence=0.5, method=method)
+        if len(families) > 1:
+            out.errors.append(
+                AnalysisError(
+                    severity="info",
+                    module=self.name,
+                    message=f"CAPE detected {len(families)} families: {', '.join(families[:MAX_FAMILIES_NAMED])}. The family claim is the first.",
+                    recoverable=True,
+                )
+            )
         if parsed.family is not None and (out.family is None or parsed.family.confidence > out.family.confidence):
             out.family = parsed.family
         if not out.findings:
@@ -121,6 +141,21 @@ class CapeModule(Module):
                 )
             )
         return out
+
+
+def _detected_families(document: dict) -> tuple[list[str], str]:
+    """Family names in CAPE's order, and the field they came from.
+
+    CAPE renamed `malfamily` to `detections` in March 2020. It is a list of `{family, details}`, or a plain
+    name in some reports. The old field is read only when `detections` names nothing.
+    """
+    detections = document.get("detections")
+    rows = [row.get("family") for row in _as_dicts(detections)] or [detections]
+    for method, values in (("cape_detections", rows), ("cape_malfamily", [document.get("malfamily")])):
+        names = [value.strip() for value in values if isinstance(value, str) and value.strip()]
+        if names:
+            return list(dict.fromkeys(names)), method
+    return [], ""
 
 
 def parse_cape(data: bytes) -> dict | None:
@@ -167,7 +202,7 @@ def _as_dicts(value: object) -> list[dict]:
 def _net(kind: str, value: str, technique: str) -> DraftFinding:
     finding_type = "c2" if kind in {"url", "domain", "ipv4"} else "other"
     private = (kind == "ipv4" and is_unroutable(value)) or (
-        kind == "url" and is_unroutable(_url_host(value))
+        kind == "url" and is_unroutable(url_host(value))
     )
     return DraftFinding(
         type=finding_type,
@@ -181,10 +216,3 @@ def _net(kind: str, value: str, technique: str) -> DraftFinding:
         proposed_grade=_PRIVATE_GRADE if private else _GRADE,
         tags=["sandbox", "cape", "scope:private"] if private else ["sandbox", "cape"],
     )
-
-
-def _url_host(value: str) -> str:
-    try:
-        return urlsplit(value).hostname or ""
-    except ValueError:
-        return ""

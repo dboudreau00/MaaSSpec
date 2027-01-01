@@ -1,11 +1,11 @@
 import { Help, Notice } from '../components/ui'
 import { FeedCard, type FeedConfig, type FieldConfig } from '../components/FeedCard'
-import type { ApiStatus, RawSpectrum } from '../types'
+import type { ApiStatus, Loaded } from '../types'
 
 type Props = {
   status: ApiStatus | null
   statusError: string | null
-  onImport: (raw: RawSpectrum[]) => void
+  onImport: (r: Loaded) => void
 }
 
 export default function Feeds({ status, statusError, onImport }: Props) {

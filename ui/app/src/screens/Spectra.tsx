@@ -5,24 +5,25 @@ import { AlertTriangle, ChevronDown, Loader2, OctagonX, Plus, Search } from 'luc
 import { Button, CopyButton, Help, Notice, ReviewMark, Select, Toggle, TypeChip } from '../components/ui'
 import { api, errorText } from '../api'
 import { FEED_IDS, INPUT_TYPES, shortHash, spectrumHaystack } from '../format'
-import type { RawSpectrum, Review, Spectrum } from '../types'
+import type { Loaded, Review, Spectrum } from '../types'
 
 type Props = {
   spectra: Spectrum[]
   loading: boolean
   loadError: string | null
+  lastLoad: Loaded | null
   selected: string[]
   marks: Record<string, Review>
   onSelect: (ids: string[]) => void
   onMark: (id: string, mark: Review) => void
   onOpen: (id: string) => void
   onSend: () => void
-  onAdd: (raw: RawSpectrum[]) => void
+  onAdd: (r: Loaded) => void
 }
 
 type AddKind = 'open' | 'analyze' | 'import'
 
-export default function Spectra({ spectra: data, loading, loadError, selected, marks, onSelect, onMark, onOpen, onSend, onAdd }: Props) {
+export default function Spectra({ spectra: data, loading, loadError, lastLoad, selected, marks, onSelect, onMark, onOpen, onSend, onAdd }: Props) {
   const [menu, setMenu] = useState(false)
   const [type, setType] = useState('all')
   const [feed, setFeed] = useState('all')
@@ -55,7 +56,7 @@ export default function Spectra({ spectra: data, loading, loadError, selected, m
     try {
       const k = kindRef.current
       const r = k === 'open' ? await api.parse(file) : k === 'analyze' ? await api.analyze(file) : await api.importFile(importFeed, file)
-      onAdd(r.spectra)
+      onAdd(r)
     } catch (err) {
       setError(errorText(err))
     } finally {
@@ -177,6 +178,16 @@ export default function Spectra({ spectra: data, loading, loadError, selected, m
         <div className="shrink-0 border-b border-line px-3 py-2">
           <Notice level="error" word="Error">
             {shownError}
+          </Notice>
+        </div>
+      )}
+
+      {!!lastLoad?.leftOut && (
+        <div className="shrink-0 border-b border-line px-3 py-2">
+          <Notice level="warning" word="Left out">
+            {lastLoad.spectra.length} records imported, {lastLoad.leftOut} left out. For all of them, run{' '}
+            <span className="font-mono">maasspec feed import</span> with a higher <span className="font-mono">--limit</span> and open the
+            file it writes.
           </Notice>
         </div>
       )}

@@ -18,7 +18,7 @@ class ModuleOutput:
 
 class Module:
     name = "module"
-    version = "0.3.1"
+    version = "0.3.2"
 
     def accepts(self, ctx: AnalysisContext) -> bool:
         return True

@@ -14,14 +14,14 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from typing import ClassVar
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 from maasspec import net
 from maasspec.feeds import base
 from maasspec.feeds.base import FeedAdapter, FeedFormatError, FetchOptions
 from maasspec.models import Artifact, DraftFinding, FamilySummary, Selector, SourceRef
 from maasspec.modules.base import ModuleOutput
-from maasspec.selectors import MAX_SELECTOR_FINDINGS, selector_findings
+from maasspec.selectors import MAX_SELECTOR_FINDINGS, selector_findings, url_host
 
 API_ROOT = "https://api.unpac.me/api/v1"
 MAX_LAYERS = 64
@@ -280,7 +280,7 @@ def _is_submission(document: dict) -> bool:
 
 
 def _url_finding(url: str, source: SourceRef, tags: list[str]) -> DraftFinding:
-    host = (urlsplit(url).hostname or "").lower()
+    host = url_host(url)
     selectors = [Selector(kind="url", value=url, normalized=host or url.lower())]
     if host:
         selectors.append(Selector(kind="domain", value=host, normalized=host))

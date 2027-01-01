@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from maasspec.engine import MAX_REPORT_BYTES, analyze_path
 
 PAYLOAD = "ab" * 32
@@ -104,6 +106,29 @@ def test_parser_family_beats_malfamily_but_network_rows_keep_their_cap(tmp_path:
     assert spectrum.summary.family.name == "ExampleRAT"
     network = [f for f in spectrum.findings if "cape" in f.tags and "cape_config" not in f.tags and f.type in {"c2", "behavior"}]
     assert network and all(f.confidence <= 0.45 for f in network)
+
+
+def test_the_family_comes_from_detections_in_either_shape(tmp_path: Path) -> None:
+    base = {"signatures": [{"name": "stealer_behavior"}]}
+    for detections in ([{"family": " ExampleRAT ", "details": [{"Yara": PAYLOAD}]}], "ExampleRAT"):
+        family = _analyze(tmp_path, {**base, "detections": detections}).summary.family
+        assert (family.name, family.confidence, family.method) == ("ExampleRAT", 0.5, "cape_detections")
+    old = _analyze(tmp_path, {**base, "malfamily": "lumma"}).summary.family
+    assert (old.name, old.method) == ("lumma", "cape_malfamily")
+    both = _analyze(tmp_path, {**base, "detections": [{"family": "ExampleRAT"}], "malfamily": "lumma"})
+    assert both.summary.family.name == "ExampleRAT"
+    for odd in ([], [{"family": None}, "text", {"details": []}], {"family": "x"}, 7, ""):
+        assert _analyze(tmp_path, {**base, "detections": odd}).summary.family is None
+
+
+def test_more_than_one_detected_family_is_said_and_a_parser_family_still_wins(tmp_path: Path) -> None:
+    detections = [{"family": "ExampleRAT"}, {"family": "OtherRAT"}, {"family": "ExampleRAT"}]
+    spectrum = _analyze(tmp_path, {"signatures": [{"name": "x"}], "detections": detections})
+    assert spectrum.summary.family.name == "ExampleRAT"
+    assert [e.message for e in spectrum.errors] == [
+        "CAPE detected 2 families: ExampleRAT, OtherRAT. The family claim is the first."
+    ]
+    assert _analyze(tmp_path, {**REPORT, "detections": "OtherRAT"}).summary.family.method == "cape_parser"
 
 
 def test_a_report_with_only_a_cape_section_is_recognised(tmp_path: Path) -> None:
@@ -217,6 +242,50 @@ def test_two_fields_with_the_same_short_name_keep_separate_context(tmp_path: Pat
     )
     config = next(f for f in spectrum.findings if f.subtype == "cape_parser_config")
     assert sorted(config.context.values()) == ["a.example.test", "b.example.test"]
+
+
+@pytest.mark.parametrize("bad", ["http://[x", "http://[::1", "https://a\u2100.example.test/x", "93.184.216.34:\u00b2"])
+def test_one_malformed_c2_does_not_blank_the_report(tmp_path: Path, bad: str) -> None:
+    report = {**REPORT, "signatures": [{"name": "stealer_behavior"}]}
+    clean = _analyze(tmp_path, report)
+    report["CAPE"] = {**REPORT["CAPE"], "configs": [*REPORT["CAPE"]["configs"], {"OtherRAT": {"C2": [bad, "late.example.test"]}}]}
+    spectrum = _analyze(tmp_path, report)
+    assert not [e for e in spectrum.errors if e.severity == "error"]
+    assert spectrum.summary.family == clean.summary.family
+    values = {f.value for f in spectrum.findings}
+    assert {f.value for f in clean.findings} | {"late.example.test"} <= values
+    if bad.startswith("http"):
+        kept = next(f for f in spectrum.findings if f.value == bad)
+        assert [(s.kind, s.normalized) for s in kept.selectors] == [("url", bad.lower())]
+
+
+def _warnings(spectrum) -> list[str]:
+    return [e.message for e in spectrum.errors if e.severity == "warning"]
+
+
+def test_every_cape_cap_that_trips_is_said(tmp_path: Path) -> None:
+    def warned(section: dict) -> list[str]:
+        return _warnings(_analyze(tmp_path, {"signatures": [{"name": "x"}], "CAPE": section}))
+
+    hosts = [f"93.184.216.{i}:443" for i in range(1, 52)]
+    assert warned({"configs": [{"A": {"C2": hosts[:50]}}]}) == []
+    tail = " Later values were not emitted."
+    assert warned({"configs": [{"A": {"C2": hosts}}]}) == [f"CAPE output hit a cap: 50 entries in one list.{tail}"]
+    fields = {f"Field{i}": "v" for i in range(201)}
+    assert warned({"configs": [{"A": fields}]}) == [f"CAPE output hit a cap: 200 values in one config.{tail}"]
+    assert warned({"configs": [{"A": {"a": {"b": {"c": {"d": {"C2": "x.example.test"}}}}}}]}) == [
+        f"CAPE output hit a cap: 4 levels of nesting.{tail}"
+    ]
+    many = {"configs": [{"A": {"Note": "v"}}] * 21, "payloads": [{"sha256": PAYLOAD}] * 51}
+    assert warned(many) == [f"CAPE output hit a cap: 20 configs, 50 payloads.{tail}"]
+
+
+def test_signatures_past_the_cap_are_said(tmp_path: Path) -> None:
+    rows = [{"name": f"sig_{i}"} for i in range(41)]
+    assert _warnings(_analyze(tmp_path, {"signatures": rows[:40]})) == []
+    spectrum = _analyze(tmp_path, {"signatures": rows})
+    assert _warnings(spectrum) == ["CAPE listed 41 signatures. Only the first 40 were read."]
+    assert len(spectrum.findings) == 40
 
 
 def test_a_network_value_with_a_control_character_is_skipped(tmp_path: Path) -> None:

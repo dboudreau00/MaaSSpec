@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from maasspec import net
-from maasspec.engine import analyze_path, spectra_from_feed
+from maasspec.engine import analyze_path, records_left_out, spectra_from_feed
 from maasspec.feeds import ADAPTERS, get_adapter
 from maasspec.feeds.base import FeedFormatError, FetchOptions
 from maasspec.ingest.noctornal import IngestClient, spectrum_ndjson
@@ -179,7 +179,9 @@ def _feed(args: argparse.Namespace) -> int:
             yield spectrum
 
     _write(args.out, spectra_jsonl(counted()))
-    print(f"{count} spectra written.", file=sys.stderr)
+    left = records_left_out(adapter, data, args.limit) if count == args.limit else 0
+    cut = f" --limit {args.limit} left out {left} more." if left else ""
+    print(f"{count} spectra written.{cut}", file=sys.stderr)
     return 0
 
 

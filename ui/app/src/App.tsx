@@ -4,7 +4,7 @@ import { Shell, type Screen, type Theme } from './components/Shell'
 import { adapt, merge } from './adapt'
 import { api, errorText, setUnauthorizedHandler } from './api'
 import { loadMarks, saveMarks } from './marks'
-import type { ApiStatus, RawSpectrum, Review, Spectrum } from './types'
+import type { ApiStatus, Loaded, Review, Spectrum } from './types'
 import Spectra from './screens/Spectra'
 import SpectrumDetail from './screens/SpectrumDetail'
 import Selectors from './screens/Selectors'
@@ -18,6 +18,7 @@ export default function App({ hasToken }: { hasToken: boolean }) {
   const [screen, setScreen] = useState<Screen | 'detail'>('spectra')
   const [openId, setOpenId] = useState<string | null>(null)
   const [spectra, setSpectra] = useState<Spectrum[]>([])
+  const [lastLoad, setLastLoad] = useState<Loaded | null>(null)
   const [selected, setSelected] = useState<string[]>([])
   const [marks, setMarks] = useState<Record<string, Review>>(loadMarks)
   const [status, setStatus] = useState<ApiStatus | null>(null)
@@ -39,7 +40,10 @@ export default function App({ hasToken }: { hasToken: boolean }) {
 
   if (denied) return <p className="px-4 py-3 text-muted">{NO_ACCESS}</p>
 
-  const add = (raw: RawSpectrum[]) => setSpectra((list) => merge(list, raw.map(adapt)))
+  const add = (r: Loaded) => {
+    setSpectra((list) => merge(list, r.spectra.map(adapt)))
+    setLastLoad(r)
+  }
   const mark = (id: string, m: Review) =>
     setMarks((cur) => {
       const next = { ...cur, [id]: m }
@@ -71,8 +75,8 @@ export default function App({ hasToken }: { hasToken: boolean }) {
         <Feeds
           status={status}
           statusError={statusError}
-          onImport={(raw) => {
-            add(raw)
+          onImport={(r) => {
+            add(r)
             setScreen('spectra')
           }}
         />
@@ -83,6 +87,7 @@ export default function App({ hasToken }: { hasToken: boolean }) {
           spectra={spectra}
           loading={loading}
           loadError={loadError}
+          lastLoad={lastLoad}
           selected={selected}
           marks={marks}
           onSelect={setSelected}
